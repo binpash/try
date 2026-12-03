@@ -24,7 +24,8 @@ trap 'cleanup' EXIT
 run_regular() {
     new_bin_dir="$(mktemp -d)"
     mkdir "$new_bin_dir/usr"
-    # -s makes symlinks
+    # -s makes symlinks; ignore cp -r warning
+    # shellcheck disable=SC2336
     cp -rs /usr/bin "$new_bin_dir/usr/bin"
 
     # Delete mergerfs and unionfs and set the new PATH to the temporary directory
