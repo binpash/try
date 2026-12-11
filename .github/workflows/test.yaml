@@ -351,6 +351,16 @@ jobs:
       - name: Run check_trycase.sh
         run: scripts/check_trycase.sh
 
+  completions-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Run check_completions.sh
+        run: scripts/check_completions.sh
+
   version-check:
     runs-on: ubuntu-latest
 
@@ -412,6 +422,7 @@ jobs:
       - test-checkout
       - lint
       - trycase-check
+      - completions-check
       - version-check
       - shellcheck
       - nix
