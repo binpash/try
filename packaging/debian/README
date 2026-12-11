@@ -1,50 +1,78 @@
-This directory holds the Debian source packaging for `try`, used to build and
-publish the package to a PPA. Its build logic is independent of the rest of
-`packaging/`, which builds the `.deb`/`.rpm` attached to GitHub Releases; the
-two don't share anything.
+This directory holds the Debian source packaging for `try`. It's meant to
+be what goes into Debian itself (see RELEASING.md), and CI also uses it
+to publish the Ubuntu PPA. It doesn't share anything with the rest of
+`packaging/`, which builds the quick `.deb`/`.rpm` attached to GitHub
+releases.
 
-It lives here rather than at the repo root purely to keep the top level
-tidy. To build or test locally first run:
+It lives here rather than at the repository root to keep the top level
+tidy. It is not part of the release tarball, which is the `.orig.tar.gz`.
+
+# Building locally
+
+From an unpacked release (`make dist`) tarball:
+
 ```sh
-cp -R packaging/debian debian
+cp ../try-X.Y.Z.tgz ../try_X.Y.Z.orig.tar.gz
+cp -R /path/to/checkout/packaging/debian debian
+dpkg-buildpackage -us -uc
+lintian --pedantic -I ../try_*.changes
 ```
 
-# Building
-With `debian/` staged at the repo root as above, `dpkg-buildpackage -S`
-builds a source package. CI (`ppa-source-check` in
-`.github/workflows/test.yaml`) does this on every tag push and lints the
-result with `lintian`; `publish-ppa` signs and uploads it to the configured
-PPA via `dput`.
+# What CI does
+
+* `debian-package` (every run): builds source and binary packages on
+  Debian testing and runs `lintian --pedantic`, failing on errors and
+  warnings. Between releases the tarball's version runs ahead of
+  `debian/changelog`, so CI adds a throwaway `X.Y.Z-0~ci1` entry.
+* `ppa-source-check` (tag pushes): builds a source package for each
+  Ubuntu series and lints it.
+* `publish-ppa` (tag pushes, after the GitHub release is published):
+  signs the source packages and uploads them to the PPA.
 
 # Versioning
 
-You don't edit `debian/changelog` for a normal release. CI takes the
-upstream version from the release tarball and compares it with the top
-entry of the committed changelog:
+For the PPA you don't edit `debian/changelog` for a normal release. CI
+takes the upstream version from the release tarball and compares it with
+the top entry of the committed changelog:
 
 * Different (a new upstream release): CI starts at revision 1 and adds a
   "New upstream release" entry itself.
-* Same (a packaging-only fix, e.g. a `debian/control` change): CI keeps the
-  committed revision, so bump it by hand (`0.2.1-1` to `0.2.1-2`) in the PR
-  that makes the fix.
+* Same: CI keeps the committed revision.
+
+For Debian, `debian/changelog` is the real changelog: add an entry for
+each upload (`dch -v X.Y.Z-1`), and finalize it with `dch -r -D unstable`
+when uploading. CI's handling above leaves such entries alone.
+
+PPA uploads only happen from tag pushes, so a packaging-only fix to the
+PPA (`X.Y.Z-2`) needs an upload by hand.
 
 # Supported Ubuntu series
 
-CI builds and uploads one source package per Ubuntu series, listed in the
-`matrix.series` of `ppa-source-check` in `.github/workflows/test.yaml`
-(currently `focal`, `jammy`, `noble`). Each upload gets its own version
-(`<version>-<revision>~<series>1`, e.g. `0.2.1-1~focal1`), because a PPA
-won't accept the same version twice; the `.orig.tar.gz` is shared and
-byte-identical across them.
+CI builds and uploads one source package per Ubuntu series, listed in
+the `matrix.series` of `ppa-source-check` in `.github/workflows/test.yaml`
+(currently `jammy`, `noble`, `resolute`). Each upload gets its own version
+(`<version>-<revision>~<series>1`, e.g. `0.3.0-1~jammy1`), because a PPA
+won't accept the same version twice. The `.orig.tar.gz` is the release
+tarball, byte for byte, so it's identical across them.
 
-`debian/control` uses `debhelper-compat (= 12)` rather than 13 because
-focal (20.04) ships debhelper 12.10, which can't satisfy 13. Raise it only
-if focal is dropped.
+`debian/control` uses `debhelper-compat (= 13)` because jammy (22.04)
+and noble (24.04) don't ship a debhelper that supports 14.
 
-# Testing that a published PPA package actually installs and works
+# The manpage
 
-Once a build succeeds on Launchpad, verify it installs cleanly in an
-isolated environment:
+The package ships the manpage from the release tarball as is. CI builds
+it from `docs/try.1.md` with a pinned pandoc (see `PANDOC_VERSION` in
+`.github/workflows/test.yaml`), so it's identical in every distribution,
+and the package doesn't build-depend on pandoc. Its source is in the
+tarball, as Debian requires.
+
+# Tests
+
+The upstream test suite can't run at build time: build chroots don't
+allow unprivileged user namespaces or overlayfs mounts. It runs as an
+autopkgtest instead (`debian/tests`), which needs a VM.
+
+# Testing that a published PPA package installs and works
 
 ```sh
 docker run -it --rm ubuntu:24.04 bash
@@ -53,7 +81,7 @@ docker run -it --rm ubuntu:24.04 bash
 ```sh
 apt-get update
 apt-get install -y software-properties-common
-add-apt-repository ppa:yourusername/try
+add-apt-repository ppa:atlas-brown/try
 apt-get update
 apt-get install -y try
 

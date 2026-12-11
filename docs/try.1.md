@@ -96,6 +96,22 @@ try explore
 
 : The arguments of *CMD*.
 
+## Helper programs
+
+*try* uses these helpers, when installed, to speed up *try summary*, *try commit* and *-t*. They are not meant to be run directly.
+
+try-summary *DIR*
+
+: Print the changes recorded in the overlay upper directory *DIR*; used by *try summary*.
+
+try-commit *DIR*
+
+: Apply the changes recorded in the overlay upper directory *DIR* to the live filesystem; used by *try commit*.
+
+try-parse-trace *FILE*
+
+: Turn the strace(1) log in *FILE* into the ordered effects log written by *-t*.
+
 # EXIT STATUS
 
 0
@@ -163,7 +179,7 @@ try commit try_dir
 
 # SEE ALSO
 
-checkinstall(1), chroot(1), unshare(1), mount_namespaces(7), namespaces(7), mount(8)
+checkinstall(1), chroot(1), strace(1), unshare(1), mount_namespaces(7), namespaces(7), mount(8)
 
 # BUGS
 
