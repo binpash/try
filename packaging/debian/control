@@ -1,20 +1,33 @@
 Source: try
 Section: utils
 Priority: optional
-Maintainer: try maintainers <try@binpa.sh>
-Build-Depends: debhelper-compat (= 12), autoconf, pandoc, attr
-Standards-Version: 4.6.2
+Maintainer: Michael Greenberg <michael@greenberg.science>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-python3,
+               attr,
+               python3:any,
+Standards-Version: 4.7.4
 Homepage: https://github.com/binpash/try
 Rules-Requires-Root: no
 
 Package: try
-Architecture: any
-Depends: attr, ${shlibs:Depends}, ${misc:Depends}
-Description: run a command and inspect its effects before changing your live system
+Architecture: linux-any
+Depends: attr,
+         ${misc:Depends},
+         ${python3:Depends},
+         ${shlibs:Depends},
+Recommends: mergerfs | unionfs-fuse,
+Suggests: strace,
+Description: run a command and inspect its effects before changing your system
  try lets you run a command, inspect the changes it would make to your
  filesystem, and then decide whether to commit or discard them, without
- actually touching your live system.
+ touching your live system in the meantime.
  .
- It works by running the command inside a copy-on-write overlay, so
- nothing is written to the real filesystem until you explicitly commit
- the change.
+ It runs the command inside a copy-on-write overlay in unprivileged user
+ and mount namespaces, so nothing is written to the real filesystem until
+ you explicitly commit the change. Sandboxes can be kept, explored with a
+ shell, summarized, and committed later; changes can be filtered by path
+ before committing.
+ .
+ mergerfs (or unionfs-fuse) is needed to sandbox systems with nested mount
+ points; strace is needed for the -t option, which logs file effects.
