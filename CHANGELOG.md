@@ -11,6 +11,11 @@
 - Release tarballs from `make dist` are reproducible and include this
   changelog.
 
+### Fixed
+
+- The manpage in release tarballs and packages renders without warnings
+  on systems with newer `groff`.
+
 ## [0.2.1] - 2026-09-15
 
 ### Added

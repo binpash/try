@@ -10,6 +10,25 @@ on:
   schedule:
     - cron: '17 14 * * *'
 
+# a new push to a PR supersedes its earlier runs; runs on main and tags
+# always finish (the group is unique per run there)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# jobs that publish ask for more
+permissions:
+  contents: read
+
+# Every job that runs pandoc installs exactly this release (via
+# scripts/install_pandoc.sh). The release tarball's manpage comes from it,
+# and every package (Debian, PPA, .deb/.rpm) ships that page unchanged. To
+# upgrade, change both; the checksum is the `digest` of
+# pandoc-VERSION-1-amd64.deb at https://github.com/jgm/pandoc/releases.
+env:
+  PANDOC_VERSION: "3.11"
+  PANDOC_SHA256: "89d4c9d97818c62a97157f0072844e4602c6cee795bf84abd1aee7273abcda99"
+
 jobs:
   dist:
     strategy:
@@ -25,12 +44,15 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y expect mergerfs attr pandoc
+          sudo apt-get install -y expect mergerfs attr
 
       - name: Checkout
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Install pandoc
+        run: scripts/install_pandoc.sh "$PANDOC_VERSION" "$PANDOC_SHA256"
 
       - name: Check autoscan
         run: |
@@ -42,6 +64,15 @@ jobs:
           autoconf
           ./configure
           make dist
+
+      - name: Check the manpage renders without warnings
+        run: |
+          warnings=$(man --warnings -E UTF-8 -l -Tutf8 -Z man/try.1 2>&1 >/dev/null)
+          if [ -n "$warnings" ]
+          then
+              printf '%s\n' "$warnings"
+              exit 1
+          fi
 
       - name: Upload dist tarball
         uses: actions/upload-artifact@v7
@@ -188,17 +219,17 @@ jobs:
       fail-fast: false
 
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft == false
 
     steps:
       - name: Allow unprivileged user namespaces (for Ubuntu 24.04)
         run: |
           sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
 
+      # no pandoc: the tarball's prebuilt manpage must be enough
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y expect mergerfs attr pandoc
+          sudo apt-get install -y expect mergerfs attr
 
       - name: Download dist tarball
         uses: actions/download-artifact@v8
@@ -254,12 +285,15 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y expect mergerfs attr pandoc
+          sudo apt-get install -y expect mergerfs attr
 
       - name: Checkout
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Install pandoc
+        run: scripts/install_pandoc.sh "$PANDOC_VERSION" "$PANDOC_SHA256"
 
       - name: Configure and build utilities
         run: |
@@ -363,6 +397,38 @@ jobs:
       - name: Run tests
         run: |
           nix-shell --run "sh scripts/run_tests.sh"
+
+  # The one check to require for merging PRs. It runs even when its needs
+  # fail (if: always()), so it always reports a status, and it fails unless
+  # every job it needs succeeded (a skipped job counts as a failure). List
+  # here every job that runs on pull requests; tag-only release jobs don't
+  # belong here.
+  ci-ok:
+    if: always()
+    needs:
+      - dist
+      - package
+      - test-dist
+      - test-checkout
+      - lint
+      - trycase-check
+      - version-check
+      - shellcheck
+      - nix
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check that every required job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
+          if [ -n "$failed" ]
+          then
+              echo "::error::required jobs did not succeed: $failed"
+              exit 1
+          fi
 
   tag-version-check:
     runs-on: ubuntu-latest
@@ -540,16 +606,11 @@ jobs:
           [ -z "$failed" ] || { echo "failed uploads:$failed"; exit 1; }
 
   prerelease:
-    needs:
-      - test-checkout
-      - test-dist
-      - version-check
-      - lint
-      - shellcheck
-      - trycase-check
-      - package
+    needs: ci-ok
     runs-on: ubuntu-latest
     if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'schedule' }}
+    permissions:
+      contents: write
 
     steps:
       - name: Download dist tarball
