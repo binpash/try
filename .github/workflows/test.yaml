@@ -134,13 +134,13 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        series: [focal, jammy, noble]
+        series: [jammy, noble, resolute]
 
     steps:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential debhelper dpkg-dev lintian pandoc attr
+          sudo apt-get install -y build-essential debhelper dh-python dpkg-dev lintian python3 attr
 
       - name: Download dist tarball
         uses: actions/download-artifact@v8
@@ -160,12 +160,10 @@ jobs:
           srcdir=$(echo try-*/)
           version=${srcdir#try-}
           version=${version%/}
-          tar --sort=name --owner=0 --group=0 --numeric-owner \
-              --mtime='UTC 2020-01-01' -cf - "$srcdir" \
-              | gzip -n -9 > "try_${version}.orig.tar.gz"
+          mv "try-${version}.tgz" "try_${version}.orig.tar.gz"
           tar xzf packaging.tgz
           cp -R packaging/debian "$srcdir/debian"
-          rm -f try-*.tgz packaging.tgz
+          rm -f packaging.tgz
 
           changelog="$srcdir/debian/changelog"
           committed=$(sed -n '1s/^try (\([^)]*\)).*/\1/p' "$changelog")
@@ -212,6 +210,87 @@ jobs:
             try_*.debian.tar.xz
             try_*_source.changes
             try_*_source.buildinfo
+
+  debian-package:
+    needs: dist
+    runs-on: ubuntu-latest
+    # testing, not unstable: unstable is often briefly uninstallable while
+    # related packages are mid-upload (lintian's deps broke this job once);
+    # packages only reach testing once they install together
+    container: debian:testing
+
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends devscripts equivs lintian
+
+      - name: Download dist tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: try-dist.tgz
+
+      - name: Download packaging assets
+        uses: actions/download-artifact@v8
+        with:
+          name: packaging-assets
+
+      - name: Assemble Debian source tree
+        run: |
+          tar xzf try-*.tgz
+          srcdir=$(echo try-*/)
+          version=${srcdir#try-}
+          version=${version%/}
+          mv "try-${version}.tgz" "try_${version}.orig.tar.gz"
+          tar xzf packaging.tgz
+          cp -R packaging/debian "$srcdir/debian"
+          echo "SRCDIR=$srcdir" >> "$GITHUB_ENV"
+
+          # between releases the tarball's version runs ahead of
+          # debian/changelog; build it as a snapshot of the next version
+          committed=$(dpkg-parsechangelog -l "$srcdir/debian/changelog" -S Version)
+          if [ "${committed%-*}" != "$version" ]
+          then
+              cd "$srcdir"
+              DEBEMAIL=$(sed -n 's/^Maintainer: //p' debian/control) \
+                  dch --newversion "${version}-0~ci1" --distribution UNRELEASED \
+                      --force-bad-version "CI build of ${version}."
+          fi
+
+      - name: Install build dependencies
+        run: |
+          cd "$SRCDIR"
+          mk-build-deps --install --remove \
+              --tool 'apt-get -y --no-install-recommends' debian/control
+
+      - name: Build source and binary packages
+        run: |
+          cd "$SRCDIR"
+          dpkg-buildpackage -us -uc
+
+      - name: Lint
+        # initial-upload-closes-no-bugs: drop this once the ITP bug is filed
+        # and debian/changelog closes it (see RELEASING.md)
+        run: |
+          lintian --pedantic --display-info --info --fail-on error,warning \
+              --suppress-tags initial-upload-closes-no-bugs try_*.changes
+
+      - name: Check the package installs and runs
+        run: |
+          apt-get install -y ./try_*.deb
+          try -v
+          man -w try 2>/dev/null || test -e /usr/share/man/man1/try.1.gz
+
+      - name: Upload Debian packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: try-debian-testing
+          path: |
+            try_*.dsc
+            try_*.debian.tar.xz
+            try_*.deb
+            try_*.changes
+            try_*.buildinfo
 
   test-dist:
     needs: dist
@@ -418,6 +497,7 @@ jobs:
     needs:
       - dist
       - package
+      - debian-package
       - test-dist
       - test-checkout
       - lint
