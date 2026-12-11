@@ -2,8 +2,6 @@ name: Main workflow
 
 on:
   pull_request:
-    # ready_for_review: draft PRs skip test-dist, so re-run when undrafted
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - main
@@ -11,6 +9,12 @@ on:
       - 'v*'
   schedule:
     - cron: '17 14 * * *'
+
+# a new push to a PR supersedes its earlier runs; runs on main and tags
+# always finish (the group is unique per run there)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 # jobs that publish ask for more
 permissions:
@@ -272,7 +276,6 @@ jobs:
       fail-fast: false
 
     runs-on: ubuntu-latest
-    if: github.event.pull_request.draft == false
 
     steps:
       - name: Allow unprivileged user namespaces (for Ubuntu 24.04)
@@ -450,9 +453,9 @@ jobs:
 
   # The one check to require for merging PRs. It runs even when its needs
   # fail (if: always()), so it always reports a status, and it fails unless
-  # every job it needs succeeded; a skipped job counts as a failure (e.g.,
-  # test-dist is skipped on draft PRs). List here every job that runs on
-  # pull requests; tag-only release jobs don't belong here.
+  # every job it needs succeeded (a skipped job counts as a failure). List
+  # here every job that runs on pull requests; tag-only release jobs don't
+  # belong here.
   ci-ok:
     if: always()
     needs:
