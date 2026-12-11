@@ -1,12 +1,19 @@
 #!/usr/bin/make -f
 
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
 %:
 	dh $@
 
+# configure.ac checks that try's runtime dependencies work, including
+# unprivileged user namespaces and overlayfs, which build chroots don't
+# allow; TRY_SKIP_RUNTIME_CHECKS skips the checks that need privileges.
+# --enable-manpage rebuilds the manpage from docs/try.1.md instead of using
+# the prebuilt one in the tarball.
 override_dh_auto_configure:
-	TRY_SKIP_RUNTIME_CHECKS=yes dh_auto_configure
+	TRY_SKIP_RUNTIME_CHECKS=yes dh_auto_configure -- --enable-manpage
 
-override_dh_auto_install:
-	$(MAKE) install prefix=$(CURDIR)/debian/try/usr
-
+# The test suite needs unprivileged user namespaces and overlayfs mounts,
+# which build chroots don't allow; it runs as an autopkgtest instead (see
+# debian/tests/control).
 override_dh_auto_test:

@@ -1,0 +1,9 @@
+Version: 5
+
+# Release tarballs (from `make dist`, with a generated configure script and
+# manpage) are attached to GitHub releases. GitHub's auto-generated source
+# archives are not release tarballs, so don't watch the tags.
+Source: https://api.github.com/repos/binpash/try/releases?per_page=50
+Matching-Pattern: https://github.com/binpash/try/releases/download/v[\d.]+/try-(\d[\d.]*)\.tgz
+Searchmode: plain
+Filename-Mangle: s%.*/try-(\d[\d.]*)\.tgz%try-$1.tgz%

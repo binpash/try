@@ -1,0 +1,23 @@
+#!/bin/sh
+
+# Runs the upstream test suite against the installed try. The tests look
+# for try and its helpers under $TRY_TOP, so point those at the installed
+# binaries.
+
+set -e
+
+top="${AUTOPKGTEST_TMP:?}/top"
+mkdir -p "$top/utils"
+cp -R test scripts "$top/"
+
+ln -s /usr/bin/try "$top/try"
+for util in try-commit try-summary try-parse-trace
+do
+    ln -s "/usr/bin/$util" "$top/utils/$util"
+done
+
+# test-only helper; deliberately not shipped in the package
+gcc -o "$top/utils/try-make-socket" utils/try-make-socket.c
+
+cd "$top"
+TRY_TOP="$top" scripts/run_tests.sh

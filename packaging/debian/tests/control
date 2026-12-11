@@ -1,0 +1,16 @@
+Test-Command: try -v
+Depends: @
+Restrictions: superficial, allow-stderr
+
+# The upstream test suite, run against the installed package. try needs
+# unprivileged user namespaces and overlayfs, so this needs a full VM.
+Tests: upstream
+Depends: @,
+         curl,
+         expect,
+         gawk,
+         gcc,
+         libc-dev,
+         mergerfs,
+         strace,
+Restrictions: isolation-machine, needs-internet, allow-stderr
