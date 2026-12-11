@@ -11,4 +11,4 @@ Makefile
 configure.scan
 autoscan.log
 configure
-try-0.2.0.tgz
+try-*.tgz
