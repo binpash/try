@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- `make install` honors `DESTDIR` and installs bash completions.
+
+### Changed
+
+- Release tarballs from `make dist` are reproducible and include this
+  changelog.
+
 ## [0.2.1] - 2026-09-15
 
 ### Added
