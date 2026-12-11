@@ -77,6 +77,14 @@ The Launchpad team `atlas-brown`, which owns the PPA, currently has a
 single member, and the keys above belong to that member's account. Add
 more maintainers to the team so the PPA doesn't depend on one person.
 
+### Branch protection
+
+Require the `ci-ok` status check on `main` (Settings → Rules, or branch
+protection → "Require status checks to pass"). `ci-ok` succeeds only if
+every job that runs on pull requests succeeded, so it is the only check
+you need to list. When you add a job that runs on PRs, add it to
+`ci-ok`'s `needs`.
+
 ### The `latest` pre-release
 
 Every push to `main` that passes the tests replaces the `latest`

@@ -2,6 +2,8 @@ name: Main workflow
 
 on:
   pull_request:
+    # ready_for_review: draft PRs skip test-dist, so re-run when undrafted
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - main
@@ -446,6 +448,39 @@ jobs:
         run: |
           nix-shell --run "sh scripts/run_tests.sh"
 
+  # The one check to require for merging PRs. It runs even when its needs
+  # fail (if: always()), so it always reports a status, and it fails unless
+  # every job it needs succeeded; a skipped job counts as a failure (e.g.,
+  # test-dist is skipped on draft PRs). List here every job that runs on
+  # pull requests; tag-only release jobs don't belong here.
+  ci-ok:
+    if: always()
+    needs:
+      - dist
+      - package
+      - debian-package
+      - test-dist
+      - test-checkout
+      - lint
+      - trycase-check
+      - version-check
+      - shellcheck
+      - nix
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check that every required job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
+          if [ -n "$failed" ]
+          then
+              echo "::error::required jobs did not succeed: $failed"
+              exit 1
+          fi
+
   tag-version-check:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
@@ -521,16 +556,10 @@ jobs:
 
   release:
     needs:
+      - ci-ok
       - tag-version-check
       - smoke-test-deb
       - smoke-test-rpm
-      - test-checkout
-      - test-dist
-      - lint
-      - shellcheck
-      - trycase-check
-      - version-check
-      - debian-package
       - ppa-source-check
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
@@ -668,14 +697,7 @@ jobs:
           [ -z "$failed" ] || { echo "failed uploads:$failed"; exit 1; }
 
   prerelease:
-    needs:
-      - test-checkout
-      - test-dist
-      - version-check
-      - lint
-      - shellcheck
-      - trycase-check
-      - package
+    needs: ci-ok
     runs-on: ubuntu-latest
     if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'schedule' }}
     concurrency:
