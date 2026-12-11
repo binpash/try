@@ -17,26 +17,28 @@ _try() {
 
     case "${cmd}" in
         (try)
-            opts="-n -y -v -h -x -E -I -i -N -U -L summary commit explore"
+            # scripts/check_completions.sh checks this list against `try -h`
+            opts="-n -y -v -h -x -E -I -i -t -N -U -L summary commit explore"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]]
             then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
-                (-L)
-                    COMPREPLY=($(compgen -d "${cur}"))
+                (-E|-I)
+                    # patterns: nothing sensible to offer
+                    COMPREPLY=()
                     return 0;;
-                (-N)
+                (-i|-t)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0;;
+                (-L|-N)
                     COMPREPLY=($(compgen -d "${cur}"))
                     return 0;;
                 (-U)
                     COMPREPLY=($(compgen -c "${cur}"))
                     return 0;;
-                (commit)
-                    COMPREPLY=($(compgen -d "${cur}"))
-                    return 0;;
-                (summary)
+                (commit|summary|explore)
                     COMPREPLY=($(compgen -d "${cur}"))
                     return 0;;
                 (*)

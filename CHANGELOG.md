@@ -13,6 +13,8 @@
 
 ### Fixed
 
+- Bash completion offers `-t`, and completes paths after `-i` and `-t`
+  and sandbox directories after `try explore`.
 - The manpage in release tarballs and packages renders without warnings
   on systems with newer `groff`.
 
