@@ -10,6 +10,10 @@ on:
   schedule:
     - cron: '17 14 * * *'
 
+# jobs that publish ask for more
+permissions:
+  contents: read
+
 jobs:
   dist:
     strategy:
@@ -103,13 +107,13 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        series: [focal, jammy, noble]
+        series: [jammy, noble, resolute]
 
     steps:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential debhelper dpkg-dev lintian pandoc attr
+          sudo apt-get install -y build-essential debhelper dh-python dpkg-dev lintian pandoc python3 attr
 
       - name: Download dist tarball
         uses: actions/download-artifact@v8
@@ -129,12 +133,12 @@ jobs:
           srcdir=$(echo try-*/)
           version=${srcdir#try-}
           version=${version%/}
-          tar --sort=name --owner=0 --group=0 --numeric-owner \
-              --mtime='UTC 2020-01-01' -cf - "$srcdir" \
-              | gzip -n -9 > "try_${version}.orig.tar.gz"
+          # the orig tarball is the release tarball, byte for byte, so it's
+          # the same file Debian's uscan fetches from the GitHub release
+          mv "try-${version}.tgz" "try_${version}.orig.tar.gz"
           tar xzf packaging.tgz
           cp -R packaging/debian "$srcdir/debian"
-          rm -f try-*.tgz packaging.tgz
+          rm -f packaging.tgz
 
           changelog="$srcdir/debian/changelog"
           committed=$(sed -n '1s/^try (\([^)]*\)).*/\1/p' "$changelog")
@@ -181,6 +185,84 @@ jobs:
             try_*.debian.tar.xz
             try_*_source.changes
             try_*_source.buildinfo
+
+  debian-package:
+    needs: dist
+    runs-on: ubuntu-latest
+    container: debian:sid
+
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends devscripts equivs lintian
+
+      - name: Download dist tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: try-dist.tgz
+
+      - name: Download packaging assets
+        uses: actions/download-artifact@v8
+        with:
+          name: packaging-assets
+
+      - name: Assemble Debian source tree
+        run: |
+          tar xzf try-*.tgz
+          srcdir=$(echo try-*/)
+          version=${srcdir#try-}
+          version=${version%/}
+          mv "try-${version}.tgz" "try_${version}.orig.tar.gz"
+          tar xzf packaging.tgz
+          cp -R packaging/debian "$srcdir/debian"
+          echo "SRCDIR=$srcdir" >> "$GITHUB_ENV"
+
+          # between releases the tarball's version runs ahead of
+          # debian/changelog; build it as a snapshot of the next version
+          committed=$(dpkg-parsechangelog -l "$srcdir/debian/changelog" -S Version)
+          if [ "${committed%-*}" != "$version" ]
+          then
+              cd "$srcdir"
+              DEBEMAIL=$(sed -n 's/^Maintainer: //p' debian/control) \
+                  dch --newversion "${version}-0~ci1" --distribution UNRELEASED \
+                      --force-bad-version "CI build of ${version}."
+          fi
+
+      - name: Install build dependencies
+        run: |
+          cd "$SRCDIR"
+          mk-build-deps --install --remove \
+              --tool 'apt-get -y --no-install-recommends' debian/control
+
+      - name: Build source and binary packages
+        run: |
+          cd "$SRCDIR"
+          dpkg-buildpackage -us -uc
+
+      - name: Lint
+        # initial-upload-closes-no-bugs: drop this once the ITP bug is filed
+        # and debian/changelog closes it (see RELEASING.md)
+        run: |
+          lintian --pedantic --display-info --info --fail-on error,warning \
+              --suppress-tags initial-upload-closes-no-bugs try_*.changes
+
+      - name: Check the package installs and runs
+        run: |
+          apt-get install -y ./try_*.deb
+          try -v
+          man -w try 2>/dev/null || test -e /usr/share/man/man1/try.1.gz
+
+      - name: Upload Debian packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: try-debian-unstable
+          path: |
+            try_*.dsc
+            try_*.debian.tar.xz
+            try_*.deb
+            try_*.changes
+            try_*.buildinfo
 
   test-dist:
     needs: dist
@@ -375,6 +457,9 @@ jobs:
       - name: Check tag against declared versions
         run: scripts/check_version.sh "${GITHUB_REF_NAME#v}"
 
+      - name: Check CHANGELOG.md has a dated section for the tag
+        run: scripts/changelog_section.sh "${GITHUB_REF_NAME#v}"
+
   smoke-test-deb:
     needs: package
     runs-on: ubuntu-latest
@@ -435,35 +520,78 @@ jobs:
           man -w try
 
   release:
-    needs: [tag-version-check, smoke-test-deb, smoke-test-rpm]
+    needs:
+      - tag-version-check
+      - smoke-test-deb
+      - smoke-test-rpm
+      - test-checkout
+      - test-dist
+      - lint
+      - shellcheck
+      - trycase-check
+      - version-check
+      - debian-package
+      - ppa-source-check
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
+    # configure required reviewers and a `v*` tag rule on this environment
+    # in the repository settings; see RELEASING.md
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
     permissions:
       contents: write
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Download dist tarball
         uses: actions/download-artifact@v8
         with:
           name: try-dist.tgz
+          path: assets
 
       - name: Download packages
         uses: actions/download-artifact@v8
         with:
           name: try-packages
+          path: assets
+
+      - name: Prepare release notes and checksums
+        run: |
+          scripts/changelog_section.sh "${GITHUB_REF_NAME#v}" > notes.md
+          cd assets
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
 
       - name: Publish release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "$GITHUB_REF_NAME" \
-              --generate-notes \
-              try-*.tgz ./try*.deb ./try*.rpm
+          set -- assets/*
+          # build the release as a draft and publish it only once every
+          # asset is attached; a re-run picks up a draft left by a failed run
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = true ]
+          then
+              gh release upload "$GITHUB_REF_NAME" --clobber "$@"
+              gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          elif gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1
+          then
+              echo "release $GITHUB_REF_NAME is already published; not touching it" >&2
+              exit 1
+          else
+              gh release create "$GITHUB_REF_NAME" \
+                  --verify-tag \
+                  --draft \
+                  --title "try ${GITHUB_REF_NAME#v}" \
+                  --notes-file notes.md \
+                  "$@"
+          fi
+          gh release edit "$GITHUB_REF_NAME" --draft=false
 
   publish-ppa:
-    needs: ppa-source-check
+    needs: [ppa-source-check, release]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     environment: ppa-release
@@ -550,6 +678,11 @@ jobs:
       - package
     runs-on: ubuntu-latest
     if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'schedule' }}
+    concurrency:
+      group: latest-prerelease
+      cancel-in-progress: true
+    permissions:
+      contents: write
 
     steps:
       - name: Download dist tarball
@@ -567,13 +700,17 @@ jobs:
           mv try-*.tgz try-latest.tgz
 
       - name: Deploy 'latest' release
-        uses: "marvinpinto/action-automatic-releases@latest"
-        with:
-          repo_token: "${{ secrets.GITHUB_TOKEN }}"
-          automatic_release_tag: "latest"
-          prerelease: true
-          title: "Latest distribution tarball"
-          files: |
-            try-latest.tgz
-            try*.deb
-            try*.rpm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # recreate rather than update, so stale assets (e.g., packages
+          # named for an older version) don't linger
+          gh release delete latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create latest \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --latest=false \
+              --title "Latest distribution tarball" \
+              --notes "Built from ${GITHUB_SHA} on main. Not a release; see the latest versioned release for that." \
+              try-latest.tgz try*.deb try*.rpm
