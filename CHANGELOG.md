@@ -13,6 +13,8 @@
   (26.04); focal (20.04) is no longer built.
 - Release tarballs from `make dist` are reproducible and include this
   changelog.
+- Releases are published by CI from a tag, gated on the `release`
+  environment, with notes taken from this changelog.
 
 ### Fixed
 
