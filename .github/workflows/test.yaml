@@ -269,11 +269,13 @@ jobs:
           dpkg-buildpackage -us -uc
 
       - name: Lint
-        # initial-upload-closes-no-bugs: drop this once the ITP bug is filed
-        # and debian/changelog closes it (see RELEASING.md)
+        # orig-tarball-missing-upstream-signature: CI builds its own tarball,
+        # which only a maintainer's key can sign; real uploads include the
+        # release's signature
         run: |
           lintian --pedantic --display-info --info --fail-on error,warning \
-              --suppress-tags initial-upload-closes-no-bugs try_*.changes
+              --suppress-tags orig-tarball-missing-upstream-signature \
+              try_*.changes
 
       - name: Check the package installs and runs
         run: |

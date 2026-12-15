@@ -133,8 +133,14 @@ Whoever tags and signs releases needs an OpenPGP key, listed above:
    others can fetch it.
 
 4. Add it to `packaging/debian/upstream/signing-key.asc`, the keys
-   Debian's `uscan` accepts for release tarballs. That file may hold
-   several maintainers' keys; anyone who signs releases must be in it.
+   Debian's `uscan` accepts for release tarballs, and to the table above.
+   That file may hold several maintainers' keys; anyone who signs
+   releases must be in it. Append a minimal export:
+
+   ```sh
+   gpg --armor --export --export-options export-minimal <KEY_FINGERPRINT> \
+       >> packaging/debian/upstream/signing-key.asc
+   ```
 
 ### Branch protection
 
@@ -160,17 +166,14 @@ for how the pieces fit together.
 
 The first upload goes through mentors.debian.net and a sponsor:
 
-1. **File an ITP** (Intent To Package) bug against `wnpp`, e.g. with
-   `reportbug wnpp`. Check the
-   [WNPP pages](https://www.debian.org/devel/wnpp/) for an existing ITP or
-   RFP for `try` first.
-2. **Close the ITP in `debian/changelog`.** Make the first entry read
-   `* Initial release. (Closes: #NNNNNN)`. Then remove the
-   `--suppress-tags initial-upload-closes-no-bugs` from the
-   `debian-package` job.
-3. **Release upstream** as above, so the `.orig.tar.gz` is the GitHub
-   release tarball (`uscan` fetches it via `debian/watch`).
-4. **Build in a clean unstable chroot** and check the result:
+1. **The ITP** (Intent To Package) is
+   [#1157784](https://bugs.debian.org/1157784), and the first
+   `debian/changelog` entry closes it.
+2. **Release upstream** as above, including the tarball signature (step
+   7), so the `.orig.tar.gz` is the GitHub release tarball. `uscan`
+   fetches it via `debian/watch` and checks its signature against
+   `debian/upstream/signing-key.asc`.
+3. **Build in a clean unstable chroot** and check the result:
 
    ```sh
    uscan --download-current-version     # fetches try_X.Y.Z.orig.tar.gz
@@ -184,9 +187,9 @@ The first upload goes through mentors.debian.net and a sponsor:
    The upstream test suite runs as an autopkgtest. It needs a VM
    (`isolation-machine`) because try needs unprivileged user namespaces
    and overlayfs.
-5. **Upload to mentors** with `dput mentors ../try_*_source.changes` (see
+4. **Upload to mentors** with `dput mentors ../try_*_source.changes` (see
    <https://mentors.debian.net/intro-maintainers/>).
-6. **File an RFS** (Request For Sponsorship) bug against
+5. **File an RFS** (Request For Sponsorship) bug against
    `sponsorship-requests`. mentors.debian.net generates a template.
 
 Things a sponsor is likely to ask about, which aren't done yet:
@@ -194,9 +197,5 @@ Things a sponsor is likely to ask about, which aren't done yet:
 - **Where the packaging lives.** Debian maintainers usually keep it in a
   git repository on salsa.debian.org and add `Vcs-Git`/`Vcs-Browser` to
   `debian/control`. It can stay here, but say so in the RFS.
-- **Signed release tarballs.** Releases are signed from 0.3.0 on (step 7
-  above). To have `uscan` check the signatures, add the releasers' public
-  keys as `debian/upstream/signing-key.asc` and the signature URL
-  (`<tarball URL>.asc`) to `debian/watch` (see uscan(1)).
 - **debhelper compat 14.** Lintian suggests it at the pedantic level. We
   stay on 13 because jammy and noble don't have debhelper with compat 14.
