@@ -1,5 +1,5 @@
 try (0.3.0-1) UNRELEASED; urgency=medium
 
-  * Initial release.
+  * Initial release. (Closes: #1157784)
 
  -- Michael Greenberg <michael@greenberg.science>  Fri, 11 Dec 2026 12:00:00 -0500

@@ -7,3 +7,4 @@ Source: https://api.github.com/repos/binpash/try/releases?per_page=50
 Matching-Pattern: https://github.com/binpash/try/releases/download/v[\d.]+/try-(\d[\d.]*)\.tgz
 Searchmode: plain
 Filename-Mangle: s%.*/try-(\d[\d.]*)\.tgz%try-$1.tgz%
+Pgp-Sig-Url-Mangle: s/$/.asc/
