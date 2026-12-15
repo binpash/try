@@ -181,12 +181,21 @@ The first upload goes through mentors.debian.net and a sponsor:
    dch -r -D unstable                   # finalize the changelog entry
    sbuild -d unstable
    lintian --pedantic -I ../try_*.changes
-   autopkgtest ../try_*.changes -- qemu /path/to/unstable.img
+   autopkgtest ../try_*.changes -- qemu --boot=efi ~/.cache/autopkgtest/unstable-amd64.img
    ```
 
    The upstream test suite runs as an autopkgtest. It needs a VM
    (`isolation-machine`) because try needs unprivileged user namespaces
-   and overlayfs.
+   and overlayfs. Build the VM image once, without root (it needs
+   `systemd-boot-efi` and `uidmap` installed); it boots with EFI, hence
+   `--boot=efi` above:
+
+   ```sh
+   mmdebstrap-autopkgtest-build-qemu --boot=efi unstable ~/.cache/autopkgtest/unstable-amd64.img
+   ```
+
+   `trace_flag.sh` runs as a separate autopkgtest marked `flaky` (#256),
+   so when it fails `autopkgtest` exits 2 rather than 4.
 4. **Upload to mentors** with `dput mentors ../try_*_source.changes` (see
    <https://mentors.debian.net/intro-maintainers/>).
 5. **File an RFS** (Request For Sponsorship) bug against
