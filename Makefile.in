@@ -3,6 +3,7 @@ exec_prefix=@exec_prefix@
 bindir=@bindir@
 datarootdir=@datarootdir@
 mandir=@mandir@
+bashcompdir=$(datarootdir)/bash-completion/completions
 
 ifneq (@CC@,)
 CC=@CC@
@@ -12,35 +13,41 @@ CPPFLAGS=@CPPFLAGS@
 LDFLAGS=@LDFLAGS@
 INSTALL=@INSTALL@
 
-.PHONY: all install test dist lint clean
+.PHONY: all install test dist lint clean distclean
 
 DISTDIR=@PACKAGE_TARNAME@-@PACKAGE_VERSION@
 DISTTGZ=$(DISTDIR).tgz
+
+# timestamp for reproducible tarballs: the last commit, when building from git
+SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || date +%s)
 
 TARGETS=utils/try-make-socket $(if $(findstring yes,@enable_utils@),utils/try-summary utils/try-commit) man/try.1.gz
 
 all: $(TARGETS)
 
 install: $(TARGETS)
-	$(INSTALL) -d $(bindir)
-	$(INSTALL) -m 755 try $(bindir)
-	$(INSTALL) -m 755 utils/try-parse-trace $(bindir)
+	$(INSTALL) -d $(DESTDIR)$(bindir)
+	$(INSTALL) -m 755 try $(DESTDIR)$(bindir)
+	$(INSTALL) -m 755 utils/try-parse-trace $(DESTDIR)$(bindir)
 ifeq (@enable_utils@, yes)
-	$(INSTALL) -m 755 utils/try-summary $(bindir)
-	$(INSTALL) -m 755 utils/try-commit $(bindir)
+	$(INSTALL) -m 755 utils/try-summary $(DESTDIR)$(bindir)
+	$(INSTALL) -m 755 utils/try-commit $(DESTDIR)$(bindir)
 endif
-	$(INSTALL) -d $(mandir)/man1
-	$(INSTALL) -m 644 man/try.1.gz $(mandir)/man1
+	$(INSTALL) -d $(DESTDIR)$(mandir)/man1
+	$(INSTALL) -m 644 man/try.1.gz $(DESTDIR)$(mandir)/man1
+	$(INSTALL) -d $(DESTDIR)$(bashcompdir)
+	$(INSTALL) -m 644 completions/try.bash $(DESTDIR)$(bashcompdir)/try
 
 dist: $(DISTTGZ)
 
 $(DISTTGZ): $(DISTDIR)
-	tar czf $@ $<
+	tar --sort=name --owner=0 --group=0 --numeric-owner \
+	    --mtime=@$(SOURCE_DATE_EPOCH) --format=gnu -cf - $< | gzip -n -9 >$@
 	rm -rf $(DISTDIR)
 
 $(DISTDIR): man/try.1 man/try.1.gz
 	mkdir $@
-	cp configure configure.ac config.guess config.sub install-sh LICENSE Makefile.in README.md STYLE.md try Vagrantfile $@
+	cp CHANGELOG.md configure configure.ac config.guess config.sub install-sh LICENSE Makefile.in README.md STYLE.md try Vagrantfile $@
 	cp -R completions $@
 	cp -R docs $@
 	cp -R man $@
@@ -49,7 +56,7 @@ $(DISTDIR): man/try.1 man/try.1.gz
 	cp -R utils $@
 
 man/try.1.gz: man/try.1
-	cat $< | gzip >$@
+	gzip -n -9 <$< >$@
 
 man/try.1: docs/try.1.md
 	pandoc --standalone --from markdown-smart --to man $< -o $@
@@ -71,7 +78,12 @@ lint:
 
 clean:
 ifeq (@enable_manpage@, yes)
-	-rm man/try.1 man/try.1.gz
+	rm -f man/try.1 man/try.1.gz
 endif
-	-rm utils/*.o
-	-rm utils/try-summary utils/try-commit
+	rm -f utils/*.o
+	rm -f utils/try-summary utils/try-commit utils/try-make-socket
+	rm -rf $(DISTDIR) $(DISTTGZ)
+
+distclean: clean
+	rm -f Makefile config.status config.log
+	rm -rf autom4te.cache
