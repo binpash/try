@@ -98,7 +98,17 @@ more maintainers to the team so the PPA doesn't depend on one person.
 
 ### Signing key
 
-Whoever tags and signs releases needs an OpenPGP key:
+Releases and release tags are signed by one of these keys:
+
+| Maintainer | Fingerprint |
+| --- | --- |
+| Michael Greenberg | `B2E2 7724 697A 3A1B 82B4  104A 6ADA BAD9 B9E1 9C87` |
+
+To check a release, fetch the key (e.g. `gpg --recv-keys` with the
+fingerprint, from keys.openpgp.org), confirm the fingerprint matches this
+table, and run `gpg --verify try-X.Y.Z.tgz.asc try-X.Y.Z.tgz`.
+
+Whoever tags and signs releases needs an OpenPGP key, listed above:
 
 1. Create one, if you don't have one, using the email address you commit
    with:
