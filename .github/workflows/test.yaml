@@ -358,7 +358,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
-      - name: Run check_completions.sh
+      - name: Check usage and completions against try's options
         run: scripts/check_completions.sh
 
   version-check:

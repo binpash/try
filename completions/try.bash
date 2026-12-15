@@ -17,7 +17,7 @@ _try() {
 
     case "${cmd}" in
         (try)
-            # scripts/check_completions.sh checks this list against `try -h`
+            # scripts/check_completions.sh checks this list against try's getopts
             opts="-n -y -v -h -x -E -I -i -t -N -U -L summary commit explore"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]]
             then
