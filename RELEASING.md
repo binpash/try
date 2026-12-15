@@ -24,13 +24,16 @@ environment, publishes the GitHub release, and uploads to the Ubuntu PPA.
 
 3. Open a PR, get it reviewed, and merge it.
 
-4. Tag the merge commit on `main` and push the tag:
+4. Tag the merge commit on `main` with a signed tag and push it (see
+   [Signing key](#signing-key)):
 
    ```sh
    git switch main && git pull
-   git tag -a vX.Y.Z -m "try X.Y.Z"
+   git tag -s vX.Y.Z -m "try X.Y.Z"
    git push origin vX.Y.Z
    ```
+
+   Only admins can create `vX.Y.Z` tags (the `release-tags` ruleset).
 
 5. Watch the workflow run for the tag. Once all checks pass, the `release`
    job waits for a reviewer to approve the deployment (from the run page,
@@ -42,6 +45,22 @@ environment, publishes the GitHub release, and uploads to the Ubuntu PPA.
 
 6. Check that the release page looks right and that the Launchpad builds
    succeed.
+
+7. Sign the release tarball and attach the signature:
+
+   ```sh
+   gh release download vX.Y.Z --pattern 'try-X.Y.Z.tgz' --pattern SHA256SUMS
+   sha256sum --check --ignore-missing SHA256SUMS
+   gpg --armor --detach-sign try-X.Y.Z.tgz
+   gpg --verify try-X.Y.Z.tgz.asc try-X.Y.Z.tgz
+   gh release upload vX.Y.Z try-X.Y.Z.tgz.asc
+   ```
+
+   Your signature says you vouch for what CI built, so look before you
+   sign. `make dist` is reproducible, so a `make dist` of the tag on your
+   machine should give the same bytes if your pandoc is the version
+   pinned in the workflow; if it differs, compare the unpacked contents.
+   Debian's `uscan` checks this signature (see [Debian](#debian)).
 
 If anything fails before approval, fix it on `main`, delete the tag
 (`git push --delete origin vX.Y.Z; git tag -d vX.Y.Z`), and tag again.
@@ -76,6 +95,46 @@ variable (`ppa:atlas-brown/try`). It uses these secrets and variables:
 The Launchpad team `atlas-brown`, which owns the PPA, currently has a
 single member, and the keys above belong to that member's account. Add
 more maintainers to the team so the PPA doesn't depend on one person.
+
+### Signing key
+
+Releases and release tags are signed by one of these keys:
+
+| Maintainer | Fingerprint |
+| --- | --- |
+| Michael Greenberg | `B2E2 7724 697A 3A1B 82B4  104A 6ADA BAD9 B9E1 9C87` |
+
+To check a release, fetch the key (e.g. `gpg --recv-keys` with the
+fingerprint, from keys.openpgp.org), confirm the fingerprint matches this
+table, and run `gpg --verify try-X.Y.Z.tgz.asc try-X.Y.Z.tgz`.
+
+Whoever tags and signs releases needs an OpenPGP key, listed above:
+
+1. Create one, if you don't have one, using the email address you commit
+   with:
+
+   ```sh
+   gpg --quick-generate-key "Your Name <you@example.org>" ed25519 sign 2y
+   ```
+
+   gpg also writes a revocation certificate to
+   `~/.gnupg/openpgp-revocs.d/`. Keep a backup of the key and that
+   certificate somewhere safe and offline.
+
+2. Tell git to sign with it:
+
+   ```sh
+   git config --global user.signingkey <KEY_FINGERPRINT>
+   ```
+
+3. Add the public key (`gpg --armor --export <KEY_FINGERPRINT>`) to your
+   GitHub account (Settings → SSH and GPG keys), so GitHub shows signed
+   tags as verified, and publish it on <https://keys.openpgp.org>, so
+   others can fetch it.
+
+4. Add it to `packaging/debian/upstream/signing-key.asc`, the keys
+   Debian's `uscan` accepts for release tarballs. That file may hold
+   several maintainers' keys; anyone who signs releases must be in it.
 
 ### Branch protection
 
@@ -135,7 +194,9 @@ Things a sponsor is likely to ask about, which aren't done yet:
 - **Where the packaging lives.** Debian maintainers usually keep it in a
   git repository on salsa.debian.org and add `Vcs-Git`/`Vcs-Browser` to
   `debian/control`. It can stay here, but say so in the RFS.
-- **Signed release tarballs.** Sign them and ship the public key as
-  `debian/upstream/signing-key.asc`, so `uscan` can verify them.
+- **Signed release tarballs.** Releases are signed from 0.3.0 on (step 7
+  above). To have `uscan` check the signatures, add the releasers' public
+  keys as `debian/upstream/signing-key.asc` and the signature URL
+  (`<tarball URL>.asc`) to `debian/watch` (see uscan(1)).
 - **debhelper compat 14.** Lintian suggests it at the pedantic level. We
   stay on 13 because jammy and noble don't have debhelper with compat 14.
