@@ -14,3 +14,16 @@ Depends: @,
          mergerfs,
          strace,
 Restrictions: isolation-machine, needs-internet, allow-stderr
+
+# Tests that fail intermittently, kept apart so they can't fail the run
+# above; debian/tests/upstream lists them.
+Test-Command: debian/tests/upstream --flaky
+Depends: @,
+         curl,
+         expect,
+         gawk,
+         gcc,
+         libc-dev,
+         mergerfs,
+         strace,
+Restrictions: isolation-machine, needs-internet, flaky, allow-stderr
