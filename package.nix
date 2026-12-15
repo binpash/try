@@ -60,7 +60,7 @@ stdenv.mkDerivation {
     versionCheckHook
   ];
   preVersionCheck = ''
-    export version=0.2.1
+    export version=0.3.0
   '';
   versionCheckProgramArg = "-v";
 
