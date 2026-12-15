@@ -9,7 +9,7 @@
 #
 # Flaky tests run separately, under the `flaky` restriction (see
 # debian/tests/control), so they can't fail the main run.
-# trace_flag: rare EOVERFLOW when writing under -t, seen in a VM (see the issue tracker)
+# trace_flag: https://github.com/binpash/try/issues/256
 FLAKY="trace_flag"
 
 set -e
