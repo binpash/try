@@ -3,6 +3,14 @@
 # Runs the upstream test suite against the installed try. The tests look
 # for try and its helpers under $TRY_TOP, so point those at the installed
 # binaries.
+#
+# usage: debian/tests/upstream            # every test but the flaky ones
+#        debian/tests/upstream --flaky    # only the flaky ones
+#
+# Flaky tests run separately, under the `flaky` restriction (see
+# debian/tests/control), so they can't fail the main run.
+# trace_flag: rare EOVERFLOW when writing under -t, seen in a VM (see the issue tracker)
+FLAKY="trace_flag"
 
 set -e
 
@@ -20,4 +28,14 @@ done
 gcc -o "$top/utils/try-make-socket" utils/try-make-socket.c
 
 cd "$top"
-TRY_TOP="$top" scripts/run_tests.sh
+if [ "$1" = "--flaky" ]
+then
+    # shellcheck disable=SC2086 # one pattern per flaky test
+    TRY_TOP="$top" scripts/run_tests.sh $FLAKY
+else
+    for test in $FLAKY
+    do
+        rm "test/$test.sh"
+    done
+    TRY_TOP="$top" scripts/run_tests.sh
+fi
