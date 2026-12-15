@@ -1,0 +1,4 @@
+# the helpers are documented in try(1)
+usr/share/man/man1/try.1.gz usr/share/man/man1/try-commit.1.gz
+usr/share/man/man1/try.1.gz usr/share/man/man1/try-parse-trace.1.gz
+usr/share/man/man1/try.1.gz usr/share/man/man1/try-summary.1.gz

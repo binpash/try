@@ -5,9 +5,12 @@
 ### Added
 
 - `make install` honors `DESTDIR` and installs bash completions.
+- Debian source packaging suitable for submission to Debian.
 
 ### Changed
 
+- Ubuntu PPA builds now target jammy (22.04), noble (24.04) and resolute
+  (26.04); focal (20.04) is no longer built.
 - Release tarballs from `make dist` are reproducible and include this
   changelog.
 
