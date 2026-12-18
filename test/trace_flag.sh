@@ -30,7 +30,7 @@ fi
 PATH="$TRY_TOP/utils:$PATH"
 export PATH
 
-try_workspace="$(mktemp -d "$TRY_TOP/test.trace_flag.XXXXXX")"
+try_workspace="$(mktemp -d)"
 cd "$try_workspace" || exit 9
 
 trace_file="$(mktemp "$try_workspace/trace.XXXXXX")"
